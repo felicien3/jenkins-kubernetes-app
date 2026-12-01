@@ -38,9 +38,9 @@ pipeline {
 
         stage('Verify Docker') {
             steps {
-            echo 'Checking Docker availability...'
-            bat 'docker --version'
-            bat 'docker info'
+                echo 'Checking Docker availability...'
+                bat 'docker --version'
+                bat 'docker info'
             }
         }
 
@@ -59,6 +59,37 @@ pipeline {
                 '''
 
                 echo 'Application successfully deployed to staging.'
+            }
+        }
+
+        stage('Build and Push Docker Image') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'docker-hub-credentials',
+                    usernameVariable: 'DOCKER_USERNAME',
+                    passwordVariable: 'DOCKER_PASSWORD'
+                )]) {
+                    bat '''
+                    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$env:DOCKER_PASSWORD | docker login --username $env:DOCKER_USERNAME --password-stdin; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker build -t felicien11/jenkins-kubernetes-app:latest .; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker push felicien11/jenkins-kubernetes-app:latest; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker logout"
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy Docker Container') {
+            steps {
+                echo 'Deploying application using Docker...'
+
+                bat(
+                    returnStatus: true,
+                    script: 'docker rm -f jenkins-kubernetes-app'
+                )
+
+                bat '''
+                docker run -d --restart unless-stopped --name jenkins-kubernetes-app -p 8082:3000 felicien11/jenkins-kubernetes-app:latest
+                '''
+
+                echo 'Application deployed successfully.'
             }
         }
     }
